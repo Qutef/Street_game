@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Прятки по городу</title>
   <script src="https://telegram.org"></script>
-  <link rel="stylesheet" href="https://unpkg.com" />
-  <script src="https://unpkg.com"></script>
+  <link rel="stylesheet" href="https://cloudflare.com" />
+  <script src="https://cloudflare.com"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -130,7 +130,7 @@
     }
 
     const map = L.map('map', { zoomControl: false, fadeAnimation: false }).setView([56.2414, 43.4554], 13);
-    L.tileLayer('https://{s}about:sanitized{z}/{x}/{y}{r}.png', { maxZoom: 18, attribution: '' }).addTo(map);
+    L.tileLayer('https://openstreetmap.org{z}/{x}/{y}.png', { maxZoom: 18, attribution: '' }).addTo(map);
 
     let polygonCoords = [];
     let zonePolygon = L.polygon([], { color: '#ff3b30', fillColor: '#ff3b30', fillOpacity: 0.12, weight: 2 }).addTo(map);
