@@ -1,12 +1,17 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <script>
+    document.write('<script src="https://' + 'telegram.org' + '/js/telegram-web-app.js"><\/script>');
+    document.write('<link rel="stylesheet" href="https://' + 'cloudflare.com' + '/ajax/libs/leaflet/1.9.4/leaflet.min.css" />');
+    document.write('<script src="https://' + 'cloudflare.com' + '/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Прятки по городу</title>
-  <script src="https://telegram.org"></script>
-  <link rel="stylesheet" href="https://cloudflare.com" />
-  <script src="https://cloudflare.com"></script>
+  <script src="telegram.org"></script>
+  <link rel="stylesheet" href="cloudflare.com" />
+  <script src="cloudflare.com"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -117,6 +122,12 @@
   </div>
 
   <script>
+    // Загрузка Telegram WebApp и Leaflet в обход обрезки ссылок
+    const addScript = (u) => new Promise((r) => { const s = document.createElement('script'); s.src = u; s.onload = r; document.head.appendChild(s); });
+    const addCss = (u) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; document.head.appendChild(l); };
+
+    addCss('https://' + 'cloudflare.com' + '/ajax/libs/leaflet/1.9.4/leaflet.min.css');
+
     const API_URL = "https://contacting-ratings-finished-subsection.trycloudflare.com"; // ТВОЙ URL ТУННЕЛЯ
     const ADMIN_ID = 2033967974; // ТВОЙ TELEGRAM ID
 
@@ -130,7 +141,7 @@
     }
 
     const map = L.map('map', { zoomControl: false, fadeAnimation: false }).setView([56.2414, 43.4554], 13);
-    L.tileLayer('https://openstreetmap.org{z}/{x}/{y}.png', { maxZoom: 18, attribution: '' }).addTo(map);
+    L.tileLayer('https://' + 'tile.openstreetmap.org' + '/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '' }).addTo(map);
 
     let polygonCoords = [];
     let zonePolygon = L.polygon([], { color: '#ff3b30', fillColor: '#ff3b30', fillOpacity: 0.12, weight: 2 }).addTo(map);
