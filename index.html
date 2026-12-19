@@ -82,6 +82,13 @@
       <button class="sec" style="flex: 0 0 40px;" onclick="tg.close()" title="Отправить фото в бота">📸</button>
     </div>
   </div>
+  <div id="players-box" class="hidden" style="position: fixed; bottom: 140px; left: 10px; right: 10px; background: rgba(28, 28, 30, 0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 10px; z-index: 1000;">
+    <div class="row">
+      <b style="font-size: 12px;">👥 Участники раунда</b>
+      <span onclick="togglePlayers()" style="cursor:pointer; font-size:14px;">✖</span>
+    </div>
+    <div id="players-list" style="font-size: 13px; line-height: 1.6;">Загрузка списка...</div>
+  </div>
 
   <div class="panel">
     <div class="row">
@@ -89,7 +96,11 @@
       <span id="endgame-badge" class="badge endgame hidden">🚨 ОБЛАВА (20с)</span>
       <span id="zone-badge" class="badge neutral">Без зоны</span>
     </div>
-
+    <div class="controls" style="margin-bottom: 6px;">
+      <button class="sec" onclick="togglePlayers()">👥 Игроки (<span id="players-count">0</span>)</button>
+      <button class="sec" id="btn-my-role" onclick="cycleMyRole()">Роль: 🕵️ Вода</button>
+      <button class="danger hidden" id="btn-caught" onclick="setRole('caught')">🏳️ Пойман</button>
+    </div>
     <!-- Панель управления для организатора на улице -->
     <div id="admin-panel" class="hidden" style="margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1);">
       <div class="controls">
@@ -124,6 +135,65 @@
   </div>
 
   <script>
+    let myRole = 'seeker';
+
+    function togglePlayers() {
+      document.getElementById('players-box').classList.toggle('hidden');
+    }
+
+    async function setRole(newRole) {
+      myRole = newRole;
+      updateRoleUI();
+      try {
+        await fetch(`${API_URL}/api/player`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: user.id, name: user.first_name, action: newRole })
+        });
+        syncState();
+      } catch (e) {}
+    }
+
+    function cycleMyRole() {
+      const next = myRole === 'seeker' ? 'hider' : 'seeker';
+      setRole(next);
+    }
+
+    function updateRoleUI() {
+      const btn = document.getElementById('btn-my-role');
+      const caughtBtn = document.getElementById('btn-caught');
+      if (myRole === 'hider') {
+        btn.textContent = 'Роль: 🏃 Прячусь';
+        caughtBtn.classList.remove('hidden');
+      } else if (myRole === 'caught') {
+        btn.textContent = 'Статус: 🏳️ Пойман';
+        caughtBtn.classList.add('hidden');
+      } else {
+        btn.textContent = 'Роль: 🕵️ Вода';
+        caughtBtn.classList.add('hidden');
+      }
+    }
+
+    function renderPlayers(players) {
+      document.getElementById('players-count').textContent = players.length;
+      const listEl = document.getElementById('players-list');
+      if (!players.length) { listEl.textContent = 'Пока никого нет'; return; }
+      
+      const roleMap = {
+        'hider': '🏃 Прячется',
+        'seeker': '🕵️ Вода (ищет)',
+        'caught': '🏳️ Пойман'
+      };
+      
+      listEl.innerHTML = players.map(p => {
+        if (p.id === user.id && p.role !== myRole) {
+          myRole = p.role;
+          updateRoleUI();
+        }
+        return `<div><b>${p.name}</b> — ${roleMap[p.role] || '🕵️ Вода'}</div>`;
+      }).join('');
+    }
+
     // Загрузка Telegram WebApp и Leaflet в обход обрезки ссылок
     const addScript = (u) => new Promise((r) => { const s = document.createElement('script'); s.src = u; s.onload = r; document.head.appendChild(s); });
     const addCss = (u) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; document.head.appendChild(l); };
@@ -300,6 +370,7 @@
         if (!isDrawing && data.polygon) { polygonCoords = data.polygon; redrawPolygon(); }
         renderHiders(data.hiders || [], data.endgame);
         renderChat(data.chat || []);
+        renderPlayers(data.players || []);
         localStorage.setItem('game_cache', JSON.stringify(data));
 
         document.getElementById('endgame-badge').classList.toggle('hidden', !data.endgame);
