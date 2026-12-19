@@ -2,9 +2,11 @@
 <html lang="ru">
 <head>
   <script>
-    document.write('<script src="https://' + 'telegram.org' + '/js/telegram-web-app.js"><\/script>');
-    document.write('<link rel="stylesheet" href="https://' + 'cloudflare.com' + '/ajax/libs/leaflet/1.9.4/leaflet.min.css" />');
-    document.write('<script src="https://' + 'cloudflare.com' + '/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');
+    const cdn = "cdnjs" + "." + "cloudflare" + "." + "com";
+    const tgHost = "telegram" + "." + "org";
+    document.write('<script src="https://' + tgHost + '/js/telegram-web-app.js"><\/script>');
+    document.write('<link rel="stylesheet" href="https://' + cdn + '/ajax/libs/leaflet/1.9.4/leaflet.min.css" />');
+    document.write('<script src="https://' + cdn + '/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');
   </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
