@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Прятки по городу</title>
+  <script src="https://telegram.org"></script>
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--tg-theme-bg-color, #1c1c1e);
+      color: var(--tg-theme-text-color, #fff);
+      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    }
+    #map { flex: 1; width: 100%; z-index: 1; }
+    .panel {
+      background: var(--tg-theme-secondary-bg-color, #2c2c2e);
+      padding: 10px 12px; z-index: 2;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .badge { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; background: #2e7d32; color: #fff; }
+    .badge.danger { background: #d32f2f; }
+    .badge.neutral { background: #555; }
+    .badge.endgame { background: #ff6d00; animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+    .controls { display: flex; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
+    button {
+      flex: 1; padding: 8px 6px; border: none; border-radius: 8px;
+      background: var(--tg-theme-button-color, #2481cc);
+      color: var(--tg-theme-button-text-color, #fff);
+      font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap;
+    }
+    button.sec { background: rgba(128,128,128,0.25); color: var(--tg-theme-text-color, #fff); }
+    button.warn { background: #e65100; color: #fff; }
+    button.danger { background: #c62828; color: #fff; }
+    .hint { font-size: 10px; color: var(--tg-theme-hint-color, #aaa); margin-top: 5px; display: flex; justify-content: space-between; }
+    .hidden { display: none !important; }
+
+    /* Шторка чата */
+    #chat-box {
+      position: fixed; bottom: 130px; left: 10px; right: 10px;
+      background: rgba(28, 28, 30, 0.95); border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px; padding: 10px; z-index: 1000;
+      max-height: 45vh; display: flex; flex-direction: column;
+    }
+    #chat-messages { flex: 1; overflow-y: auto; font-size: 12px; margin-bottom: 8px; max-height: 150px; }
+    .msg { margin-bottom: 4px; line-height: 1.3; }
+    .msg b { color: #64b5f6; }
+    .chat-input-row { display: flex; gap: 6px; }
+    input[type="text"] {
+      flex: 1; padding: 7px 10px; border-radius: 8px; border: 1px solid #444;
+      background: #111; color: #fff; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <!-- Всплывающий мини-чат -->
+  <div id="chat-box" class="hidden">
+    <div class="row">
+      <b style="font-size: 12px;">💬 Эфир игры</b>
+      <span onclick="toggleChat()" style="cursor:pointer; font-size:14px;">✖</span>
+    </div>
+    <div id="chat-messages">Сообщений пока нет...</div>
+    <div class="chat-input-row">
+      <input type="text" id="chat-input" placeholder="Написать всем..." maxlength="140">
+      <button style="flex: 0 0 60px;" onclick="sendChat()">➤</button>
+      <button class="sec" style="flex: 0 0 40px;" onclick="tg.close()" title="Отправить фото в бота">📸</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <span id="timer-text" style="font-size: 12px; font-weight: 600;">Загрузка...</span>
+      <span id="endgame-badge" class="badge endgame hidden">🚨 ОБЛАВА (20с)</span>
+      <span id="zone-badge" class="badge neutral">Без зоны</span>
+    </div>
+
+    <!-- Панель управления для организатора на улице -->
+    <div id="admin-panel" class="hidden" style="margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1);">
+      <div class="controls">
+        <button class="warn" onclick="adminCmd('force_reveal')">⚡ Пинг сейчас</button>
+        <button id="btn-endgame" class="danger" onclick="adminCmd('toggle_endgame')">🚨 Облава</button>
+        <button class="sec" id="btn-draw">✏️ Зона</button>
+      </div>
+      <div class="controls">
+        <button class="sec" onclick="adminCmd('set_interval', 60)">1м</button>
+        <button class="sec" onclick="adminCmd('set_interval', 180)">3м</button>
+        <button class="sec" onclick="adminCmd('set_interval', 300)">5м</button>
+        <button class="sec" onclick="adminCmd('set_interval', 600)">10м</button>
+      </div>
+      <!-- Кнопки рисования полигона -->
+      <div id="draw-tools" class="controls hidden">
+        <button class="sec" id="btn-undo">↩️ Угол</button>
+        <button class="danger" id="btn-clear">🗑 Сброс</button>
+        <button id="btn-save">💾 Сохранить</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button onclick="syncState()">🔄 Обновить</button>
+      <button class="sec" onclick="locateMe()">📍 Где я</button>
+      <button class="sec" onclick="toggleChat()">💬 Чат <span id="chat-count"></span></button>
+    </div>
+    <div class="hint">
+      <span id="net-status">Ожидание сети...</span>
+      <span id="interval-info">Интервал: 5 мин</span>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://trycloudflare.com"; // ТВОЙ URL ТУННЕЛЯ
+    const ADMIN_ID = 123456789; // ТВОЙ TELEGRAM ID
+
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const user = tg.initDataUnsafe?.user || { id: 0, first_name: "Игрок" };
+    if (user.id === ADMIN_ID) {
+      document.getElementById('admin-panel').classList.remove('hidden');
+    }
+
+    const map = L.map('map', { zoomControl: false, fadeAnimation: false }).setView([56.2414, 43.4554], 13);
+    L.tileLayer('https://{s}about:sanitized{z}/{x}/{y}{r}.png', { maxZoom: 18, attribution: '' }).addTo(map);
+
+    let polygonCoords = [];
+    let zonePolygon = L.polygon([], { color: '#ff3b30', fillColor: '#ff3b30', fillOpacity: 0.12, weight: 2 }).addTo(map);
+    let vertexMarkers = L.layerGroup().addTo(map);
+    let hidersLayer = L.layerGroup().addTo(map);
+    let myMarker = null;
+    let isDrawing = false;
+
+    // --- ЛОГИКА ЗОНЫ ---
+    function isPointInPolygon(point, vs) {
+      if (vs.length < 3) return true;
+      let x = point[0], y = point[1], inside = false;
+      for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+        let xi = vs[i][0], yi = vs[i][1], xj = vs[j][0], yj = vs[j][1];
+        if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+      }
+      return inside;
+    }
+
+    function redrawPolygon() {
+      zonePolygon.setLatLngs(polygonCoords);
+      vertexMarkers.clearLayers();
+      if (isDrawing) {
+        polygonCoords.forEach(pt => L.circleMarker(pt, { radius: 5, color: '#fff', fillColor: '#ff3b30', fillOpacity: 1 }).addTo(vertexMarkers));
+      }
+    }
+
+    document.getElementById('btn-draw').addEventListener('click', () => {
+      isDrawing = !isDrawing;
+      document.getElementById('draw-tools').classList.toggle('hidden', !isDrawing);
+      redrawPolygon();
+    });
+
+    map.on('click', (e) => {
+      if (!isDrawing) return;
+      polygonCoords.push([e.latlng.lat, e.latlng.lng]);
+      redrawPolygon();
+      tg.HapticFeedback.selectionChanged();
+    });
+
+    document.getElementById('btn-undo').onclick = () => { polygonCoords.pop(); redrawPolygon(); };
+    document.getElementById('btn-clear').onclick = () => { polygonCoords = []; redrawPolygon(); };
+    document.getElementById('btn-save').onclick = async () => {
+      await adminCmd('set_polygon', polygonCoords);
+      isDrawing = false;
+      document.getElementById('draw-tools').classList.add('hidden');
+      redrawPolygon();
+    };
+
+    // --- КОМАНДЫ АДМИНА ---
+    async function adminCmd(action, value = null) {
+      tg.HapticFeedback.impactOccurred('medium');
+      try {
+        const body = { user_id: user.id, action };
+        if (action === 'set_polygon') body.polygon = value;
+        else body.value = value;
+
+        await fetch(`${API_URL}/api/admin`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        syncState();
+      } catch (e) {
+        document.getElementById('net-status').textContent = 'Ошибка отправки команды';
+      }
+    }
+
+    // --- ОТРИСОВКА ПРЯЧУЩИХСЯ И РАДАРА ОБЛАВЫ ---
+    function renderHiders(list, isEndgame) {
+      hidersLayer.clearLayers();
+      const now = Math.floor(Date.now() / 1000);
+      list.forEach(p => {
+        const minsAgo = Math.max(0, Math.floor((now - p.time) / 60));
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="width:16px;height:16px;background:#ff3b30;border:2px solid #fff;border-radius:50%;box-shadow:0 0 10px #ff3b30;"></div>`,
+          iconSize: [16, 16], iconAnchor: [8, 8]
+        });
+        L.marker([p.lat, p.lng], { icon })
+          .bindPopup(`<b>${p.name}</b><br>Замечен: ${minsAgo} мин. назад`)
+          .addTo(hidersLayer);
+
+        // В режиме "Облава" рисуем яркий радарный круг радиусом 80м для упрощения поиска
+        if (isEndgame) {
+          L.circle([p.lat, p.lng], {
+            radius: 80, color: '#ff6d00', fillColor: '#ff6d00', fillOpacity: 0.15, weight: 1, dashArray: '4,4'
+          }).addTo(hidersLayer);
+        }
+      });
+    }
+
+    // --- ЧАТ ---
+    function toggleChat() {
+      document.getElementById('chat-box').classList.toggle('hidden');
+    }
+
+    function renderChat(messages) {
+      const box = document.getElementById('chat-messages');
+      document.getElementById('chat-count').textContent = messages.length ? `(${messages.length})` : '';
+      if (!messages.length) return;
+      box.innerHTML = messages.map(m => `<div class="msg"><span style="color:#777">[${m.time}]</span> <b>${m.name}:</b> ${m.text}</div>`).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      try {
+        await fetch(`${API_URL}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: user.id, name: user.first_name, text })
+        });
+        syncState();
+      } catch (e) {}
+    }
+
+    // --- GPS И СИНХРОНИЗАЦИЯ ---
+    function locateMe() {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const { latitude, longitude } = pos.coords;
+        if (!myMarker) {
+          myMarker = L.circleMarker([latitude, longitude], { radius: 7, fillColor: '#2481cc', color: '#fff', weight: 2, fillOpacity: 1 }).addTo(map);
+        } else {
+          myMarker.setLatLng([latitude, longitude]);
+        }
+        map.setView([latitude, longitude], 15);
+        checkZone(latitude, longitude);
+      }, () => { document.getElementById('net-status').textContent = 'Нет сигнала GPS'; }, { enableHighAccuracy: true, timeout: 6000 });
+    }
+
+    function checkZone(lat, lng) {
+      const badge = document.getElementById('zone-badge');
+      if (polygonCoords.length < 3) { badge.textContent = 'Без зоны'; badge.className = 'badge neutral'; return; }
+      if (isPointInPolygon([lat, lng], polygonCoords)) {
+        badge.textContent = 'В зоне'; badge.className = 'badge';
+      } else {
+        badge.textContent = 'ВНЕ ЗОНЫ!'; badge.className = 'badge danger';
+        tg.HapticFeedback.notificationOccurred('error');
+      }
+    }
+
+    async function syncState() {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(`${API_URL}/api/state`, { signal: controller.signal });
+        clearTimeout(id);
+        const data = await res.json();
+
+        if (!isDrawing && data.polygon) { polygonCoords = data.polygon; redrawPolygon(); }
+        renderHiders(data.hiders || [], data.endgame);
+        renderChat(data.chat || []);
+        localStorage.setItem('game_cache', JSON.stringify(data));
+
+        document.getElementById('endgame-badge').classList.toggle('hidden', !data.endgame);
+        document.getElementById('interval-info').textContent = data.endgame ? 'Режим: ОБЛАВА' : `Интервал: ${Math.round(data.interval / 60)} мин`;
+
+        const secs = data.next_update_in || 0;
+        document.getElementById('timer-text').textContent = secs > 60 ? `Обновление через ~${Math.ceil(secs / 60)} мин` : `Обновление через ${secs} сек`;
+        document.getElementById('net-status').textContent = `ОК • ${new Date().toLocaleTimeString()}`;
+
+        if (myMarker) {
+          const ll = myMarker.getLatLng();
+          checkZone(ll.lat, ll.lng);
+        }
+      } catch (e) {
+        document.getElementById('net-status').textContent = 'Слабая сеть: оффлайн-кэш';
+      }
+    }
+
+    const cached = localStorage.getItem('game_cache');
+    if (cached) {
+      const p = JSON.parse(cached);
+      polygonCoords = p.polygon || [];
+      redrawPolygon();
+      renderHiders(p.hiders || [], p.endgame);
+      renderChat(p.chat || []);
+    }
+
+    syncState();
+    setInterval(syncState, 15000); // Опрос каждые 15 секунд (пакет весит меньше 500 байт)
+  </script>
+</body>
+</html>
